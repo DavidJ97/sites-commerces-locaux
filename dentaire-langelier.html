@@ -624,6 +624,9 @@ body::after{content:"";position:fixed;inset:0;z-index:40;pointer-events:none;opa
 .rd-boutons{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px}
 .rd-boutons .rd-btn.principal{margin-left:0}
 html.rd-ouvert{overflow:hidden}
+.leger .bouche img{mix-blend-mode:normal}
+.leger #webgl{-webkit-mask-image:none}
+.leger .collant::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(120% 90% at 55% 50%,transparent 55%,rgba(0,0,0,.45))}
 @media (max-width:760px){
   .rdv-dialog{width:100vw;height:100dvh;max-height:100dvh;margin:0;border-radius:0}
   .rd-tete{padding:22px 20px 14px}.rd-fermer{right:14px;top:14px}
@@ -1166,6 +1169,8 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 const gsap = window.gsap, ScrollTrigger = window.ScrollTrigger;
 const reduit = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const estMobile = () => innerWidth < 760;
+const LEGER = innerWidth < 760 || matchMedia("(pointer: coarse)").matches;
+if (LEGER) document.documentElement.classList.add("leger");
 const pre = document.getElementById("prechargeur");
 const compteur = pre.querySelector(".compteur"), barre = pre.querySelector(".barre i");
 
@@ -1223,6 +1228,7 @@ function masqueTexte(){
 }
 const decor = new THREE.Mesh(new THREE.PlaneGeometry(22, 12.375), new THREE.ShaderMaterial({
   toneMapped:false,
+  defines: LEGER ? {LEGER:1} : {},
   uniforms:{uT:{value:0}, uTexte:{value:masqueTexte()}},
   vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
   fragmentShader:`uniform float uT;uniform sampler2D uTexte;varying vec2 vUv;
@@ -1235,10 +1241,17 @@ const decor = new THREE.Mesh(new THREE.PlaneGeometry(22, 12.375), new THREE.Shad
       return pow(1.-smoothstep(0.,.09,a),4.)*1.05;}
     void main(){
       vec2 uv=vUv, p=(uv-.5)*vec2(1.78,1.)*4.2;
+      #ifdef LEGER
+      float c=0.;
+      #else
       float c=caustique(p,uT);
+      #endif
       float centre=smoothstep(1.15,0.,length((uv-vec2(.6,.5))*vec2(1.5,1.)));
       vec3 col=mix(vec3(.002,.008,.009),vec3(.014,.05,.053),centre);
       col+=vec3(.3,.7,.7)*c*.02*(.1+.9*centre);
+      #ifdef LEGER
+      col+=vec3(.016,.055,.058)*centre;
+      #endif
       float m=0.;for(int i=0;i<4;i++){float a=float(i)*1.5708+.785;m+=texture2D(uTexte,uv+vec2(cos(a),sin(a))*.0026).r;}m/=4.;
       float bord=clamp(m*(1.-m)*4.,0.,1.);
       col=mix(col,col+vec3(.01,.03,.032)+vec3(.4,.9,.9)*c*.035,m*.75);
@@ -1463,8 +1476,8 @@ if (gsap) {
   gsap.set([...lignes("ch1"),...lignes("ch2")], {yPercent:135});
   gsap.set(["#ch1 .suite","#ch2 .suite"], {opacity:0, y:20});
   const sortie = id=>[[lignes(id),{yPercent:-135,stagger:.03,duration:.5}],[suites(id),{opacity:0,y:-20,duration:.4}]];
-  gsap.set("#ch1 .l, #ch2 .l",{fontVariationSettings:'"wght" 900, "opsz" 96'});
-  const entree = id=>[[lignes(id),{yPercent:0,stagger:.05,duration:.6}],[document.querySelectorAll(`#${id} .l`),{fontVariationSettings:'"wght" 400, "opsz" 96',stagger:{each:.012,from:"start"},duration:.35,ease:"power1.out"}],[suites(id),{opacity:1,y:0,duration:.5}]];
+  if (!LEGER) gsap.set("#ch1 .l, #ch2 .l",{fontVariationSettings:'"wght" 900, "opsz" 96'});
+  const entree = id=>[[lignes(id),{yPercent:0,stagger:.05,duration:.6}],...(LEGER?[]:[[document.querySelectorAll(`#${id} .l`),{fontVariationSettings:'"wght" 400, "opsz" 96',stagger:{each:.012,from:"start"},duration:.35,ease:"power1.out"}]]),[suites(id),{opacity:1,y:0,duration:.5}]];
   const tl = gsap.timeline({defaults:{ease:"power2.inOut"}, scrollTrigger:{trigger:"#recit",start:"top top",end:"bottom bottom",scrub:.5}});
   // 0 : le sourire s'ouvre, les lèvres de texte se redressent, la 36 s'avance
   tl.addLabel("c0", 0);
@@ -1561,8 +1574,8 @@ function boucle(){
     if (mesure) mesure.textContent = SITE.t("mesure",{p:Math.round(Math.min(1,Math.max(0,(1.6-L.scan)/3.3))*100)});
     placerEtiquettes();
     grain.uniforms.uTime.value = t; decor.material.uniforms.uT.value = t;
-    composer.render();
-    if (perf.n < 90) { if (perf.n >= 0) perf.somme += dt; perf.n++;
+    if (LEGER) renderer.render(scene, camera); else composer.render();
+    if (!LEGER && perf.n < 90) { if (perf.n >= 0) perf.somme += dt; perf.n++;
       if (perf.n === 90) { const moy = perf.somme/90;
         if (moy > 1/40) { bloom.enabled = false; }
         if (moy > 1/28) { renderer.setPixelRatio(1); composer.setPixelRatio(1); composer.setSize(innerWidth, innerHeight); }
